@@ -46,10 +46,8 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--ink)}
 /* vídeo: 200 x 200 é o mínimo exigido pelo YouTube */
 #tv{position:fixed;left:24px;bottom:24px;width:200px;height:200px;z-index:6;visibility:hidden}
 #tv>div{position:absolute;inset:0;visibility:hidden}
-#tv.sp{width:300px;height:152px}
-#tv>div>div{position:absolute;inset:0;visibility:hidden}
 #tv iframe{display:block;width:100%;height:100%;border:0}
-#tv.on,#tv.on>.on[data-p=yt]>.yt,#tv.on>.on[data-p=sp]>.sp{visibility:visible}
+#tv.on,#tv.on>.on{visibility:visible}
 
 /* virada */
 #party{position:absolute;inset:0;pointer-events:none}
@@ -123,13 +121,13 @@ body.show #panel,body.show #note{display:none}
   <aside id="panel" aria-label="Músicas" hidden>
     <header><h2>Músicas</h2><button class="round" id="close" aria-label="Fechar"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4L20 20M20 4L4 20"/></svg></button></header>
     <div class="field">
-      <label>Playlist<span>Toca até a virada e volta quando a música acabar.</span><input id="lkList" type="url" placeholder="Link do YouTube ou Spotify" autocomplete="off"></label>
+      <label>Playlist<span>Toca até a virada e volta quando a música acabar.</span><input id="lkList" type="url" placeholder="Link do YouTube" autocomplete="off"></label>
       <div><button id="tsList">Testar playlist</button><button id="rmList" hidden>Tirar arquivo</button><span class="file" id="fbList">Usar arquivos<input id="flList" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple aria-label="Usar arquivos de música do aparelho"></span></div>
       <output id="msList"></output>
     </div>
     <hr>
     <div class="field">
-      <label>Música da virada<span>Entra às 00:00:01, uma vez só.</span><input id="lkSong" type="url" placeholder="Link do YouTube ou Spotify" autocomplete="off"></label>
+      <label>Música da virada<span>Entra às 00:00:01, uma vez só.</span><input id="lkSong" type="url" placeholder="Link do YouTube" autocomplete="off"></label>
       <div><button id="tsSong">Testar música</button><button id="rmSong" hidden>Tirar arquivo</button><span class="file" id="fbSong">Usar arquivo<input id="flSong" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" aria-label="Usar arquivo de música do aparelho"></span></div>
       <output id="msSong"></output>
     </div>
@@ -144,7 +142,7 @@ body.show #panel,body.show #note{display:none}
     </div>
   </aside>
 </div>
-<div id="tv" aria-label="Player"><div id="boxList"><div class="yt"><div id="ytList"></div></div><div class="sp"><div id="spList"></div></div></div><div id="boxSong"><div class="yt"><div id="ytSong"></div></div><div class="sp"><div id="spSong"></div></div></div></div>
+<div id="tv" aria-label="Player"><div id="boxList"><div id="ytList"></div></div><div id="boxSong"><div id="ytSong"></div></div></div>
 <script>
 {
 const $=i=>document.getElementById(i), PARTY=600000, FINAL=10000, SONG_AT=1000;
@@ -169,9 +167,7 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(Object.fromEntries(F
 function parse(t){
   t=t.trim(); if(!t) return null;
   let u; try{u=new URL(/^(https?|spotify):/i.test(t)?t:'https://'+t)}catch{return {bad:1}}
-  const sp=(u.protocol==='spotify:'?u.pathname.replace(/:/g,'/'):u.hostname==='open.spotify.com'?u.pathname:'').match(/(track|album|playlist)\/([A-Za-z0-9]{22})/);
-  if(sp) return {sp:`spotify:${sp[1]}:${sp[2]}`,type:sp[1],t:0};
-  if(u.hostname==='spotify.link'||u.hostname==='spoti.fi') return {bad:1,short:1};
+  if(u.protocol==='spotify:'||/(^|\.)spotify\.(com|link)$/.test(u.hostname)) return {bad:1,sp:1};
   const h=u.hostname.replace(/^(www|m|music)\./,''); if(h!=='youtube.com'&&h!=='youtu.be'&&h!=='youtube-nocookie.com') return {bad:1};
   const ok=(s,r)=>s&&r.test(s)?s:null, path=u.pathname.split('/');
   const v=ok(h==='youtu.be'?path[1]:u.searchParams.get('v')||(/^(shorts|embed|live)$/.test(path[1])?path[2]:''),/^[\w-]{11}$/);
@@ -180,7 +176,7 @@ function parse(t){
 }
 const files={list:[],song:null};
 const link={list:()=>{if(files.list.length)return{file:1};const l=parse($('lkList').value);return l&&!l.bad?l:null},
-  song:()=>{if(files.song)return{file:1};const l=parse($('lkSong').value);return l&&(l.v||l.type==='track')?l:null}};
+  song:()=>{if(files.song)return{file:1};const l=parse($('lkSong').value);return l&&l.v?l:null}};
 const from=()=>{const m=$('from').value.trim().match(/^(?:(\d+):)?(\d+)$/),s=m?(+m[1]||0)*60+ +m[2]:0;return s||(link.song()||{}).t||0};
 
 /* ---------- música ---------- */
@@ -204,28 +200,14 @@ if(ctx) valsa().then(b=>valsaBuf=b).catch(()=>{});
 
 const P={list:{key:'',fails:0},song:{key:'',bad:false}};
 let want=null, test=null, testPrev=null, since=0, done=state().party, touched=false, api='wait';
-const prov={list:'',song:''}, SP={list:{},song:{}}, au=new Audio(); let auI=-1, spApi=null;
+const prov={list:'',song:''}, au=new Audio(); let auI=-1;
 au.onended=()=>{if(want==='list'&&prov.list==='file')auPlay(auI+1)};
 const auPlay=i=>{auI=i%files.list.length;au.src=files.list[auI].url;return au.play().catch(()=>msg('list','Toque em "Tocar playlist" para liberar o som.'))};
 const playBuf=(b,at)=>{ctx.resume();src=ctx.createBufferSource();src.buffer=b;src.connect(gain);src.onended=()=>{src=null;finish()};src.start(0,at<b.duration?at:0)};
-const kindOf=l=>l.file?'file':l.sp?'sp':'yt', ready=(k,l)=>l.file||(l.sp?SP[k].ready:P[k].ready);
-function spotify(){            // carrega o player do Spotify só quando há um link dele
-  for(const k of['list','song']){const l=link[k](),b=SP[k]; if(!l||!l.sp) continue;
-    if(!spApi){if(spApi===null){spApi=false;const e=document.createElement('script');e.src='https://open.spotify.com/embed/iframe-api/v1';e.onerror=()=>{spApi=null};document.head.append(e)}continue}
-    if(!b.c){b.c=1;b.key=l.sp;spApi.createController($(k==='list'?'spList':'spSong'),{uri:l.sp,width:300,height:152},c=>{b.c=c;
-      c.addListener('ready',()=>{b.ready=true;if(k==='song')c.loadUri(b.key,false,from())});c.addListener('playback_update',e=>onSp(k,e.data))})}
-    else if(b.ready&&b.key!==l.sp&&want!==k){b.key=l.sp;b.on=false;b.c.loadUri(l.sp,false,k==='song'?from():0)}}
-}
-window.onSpotifyIframeApiReady=api=>{spApi=api;spotify()};
-function onSp(k,d){
-  const b=SP[k]; if(want!==k||prov[k]!=='sp'){if(!d.isPaused)b.c.pause();return}
-  if(!d.isPaused&&d.position>0){P[k].ok=true;b.on=true;b.near=d.duration-d.position<2500;
-    if(test===k)msg(k,d.duration<31000?'Tocou só a prévia de 30 segundos. O Spotify não liberou a música inteira aqui.':'Funcionou: a música inteira está liberada.')}
-  else if(k==='song'&&d.isPaused&&P[k].ok&&b.near){b.near=false;finish()}
-}
+const kindOf=l=>l.file?'file':'yt', ready=(k,l)=>l.file||P[k].ready;
 const msg=(k,s)=>put($(k==='list'?'msList':'msSong'),s);
 const st=k=>{try{return P[k].p.getPlayerState()}catch{return -9}};
-const title=k=>{if(prov[k]==='file')return k==='song'?files.song.name:(files.list[auI]||{}).name||'';if(prov[k]==='sp')return 'Pelo Spotify';try{return P[k].p.getVideoData().title||''}catch{return ''}};
+const title=k=>{if(prov[k]==='file')return k==='song'?files.song.name:(files.list[auI]||{}).name||'';try{return P[k].p.getVideoData().title||''}catch{return ''}};
 const volume=()=>{const v=+$('vol').value;for(const k of['list','song'])try{P[k].p.setVolume(v)}catch{} if(ctx)gain.gain.value=(v/100)**2;au.volume=v/100;
   $('vol2').value=v;document.querySelectorAll('.v').forEach(e=>put(e,v))};
 const WHY={2:'Esse link não é válido.',5:'O YouTube não conseguiu tocar esse vídeo.',100:'Vídeo removido ou privado.',101:'O dono não deixa tocar fora do YouTube. Escolha outro.',150:'O dono não deixa tocar fora do YouTube. Escolha outro.',153:'O YouTube só toca com a página publicada na internet.'};
@@ -238,7 +220,7 @@ function cueSong(){
 }
 function silence(){
   if(src){src.onended=null;try{src.stop()}catch{}src=null}
-  au.pause(); for(const k of['list','song'])if(SP[k].ready&&SP[k].on){SP[k].c.pause();if(k==='song'){SP[k].on=false;SP[k].c.loadUri(SP[k].key,false,from())}}
+  au.pause();
   if(P.list.ready&&P.list.key)P.list.p.pauseVideo();
   if(want==='song'){want=null;cueSong()}
   want=null;
@@ -253,10 +235,6 @@ function play(k){
   }else if(l.file){
     P[k].ok=true; if(k==='song')playBuf(files.song.buf,from()); else if(auI>=0&&au.src)au.play().catch(()=>{}); else auPlay(0);
     if(test===k)msg(k,'Funcionou: '+title(k));
-  }else if(l.sp){
-    P[k].ok=false; view(state()); const b=SP[k];
-    if(b.key!==l.sp){b.key=l.sp;b.c.loadUri(l.sp,false,k==='song'?from():0);b.on=false}
-    b.on&&k==='list'?b.c.resume():b.c.play(); b.on=true;
   }else{
     const s=P[k]; s.ok=false; view(state());      // o vídeo aparece antes de começar
     if(k==='list'){
@@ -282,8 +260,8 @@ function runTest(k){
   if(test) endTest();
   const l=files.song&&k==='song'||files.list.length&&k==='list'?{file:1}:parse($(k==='list'?'lkList':'lkSong').value);
   if(!l) return msg(k,'Cole o link primeiro.');
-  if(!link[k]()) return msg(k,l.short?'Link curto: abra no Spotify e copie o link completo.':k==='song'&&(l.list||l.sp)?'Esse link é de playlist. Cole o de uma música.':'Esse link não é do YouTube nem do Spotify.');
-  if(!ready(k,l)){spotify();return msg(k,l.sp?'O Spotify ainda está abrindo. Tente de novo em alguns segundos.':noApi())}
+  if(!link[k]()) return msg(k,l.sp?'O Spotify só libera a prévia. Use o YouTube ou um arquivo.':k==='song'&&l.list?'Esse link é de playlist. Cole o de uma música.':'Esse link não é do YouTube.');
+  if(!ready(k,l))return msg(k,noApi());
   if(k==='list'&&want==='list'&&P.list.ok) return msg(k,'Funcionou: já está tocando.');
   const prev=want==='list'?'list':null; msg(k,'Abrindo…'); play(k); test=k; testPrev=prev; if(l.file)msg(k,'Funcionou: '+title(k));
 }
@@ -304,7 +282,6 @@ function onState(k,s){
   }
 }
 function onError(k,c){
-  if(link[k]()&&!link[k]().v&&!link[k]().list) return;
   if(k==='list'&&want==='list'&&(link.list()||{}).list&&[5,100,101,150].includes(c)&&++P.list.fails<8){P.list.p.nextVideo();return}  // pula o vídeo bloqueado
   if(k==='list'&&want!=='list') return;
   failed(k,k==='list'&&c===2?'Playlist privada ou que não toca fora do YouTube.':WHY[c]||'O YouTube recusou esse link.');
@@ -321,9 +298,9 @@ function tick(){
   if(!s.party) done=false;
   else if(!done&&-s.rem>=SONG_AT) startSong();
   if(test==='song'&&!s.party&&s.rem<FINAL) endTest();
-  if((want==='list'||want==='song')&&!P[want].ok&&Date.now()-since>(prov[want]==='sp'?8000:20000)&&!(prov[want]==='yt'&&[1,3].includes(st(want)))){
+  if((want==='list'||want==='song')&&!P[want].ok&&Date.now()-since>20000&&!(prov[want]==='yt'&&[1,3].includes(st(want)))){
     since=Infinity;
-    if(want==='song'&&!test) failed('song','A música não começou a tempo.'); else msg(want,prov[want]==='sp'?'Não começou. Aperte o play no quadro do Spotify.':'Não começou. Toque no vídeo ou teste outro link.');
+    if(want==='song'&&!test) failed('song','A música não começou a tempo.'); else msg(want,'Não começou. Toque no vídeo ou teste outro link.');
   }
 }
 
@@ -335,10 +312,10 @@ const open=v=>{hide($('panel'),!v);hide($('note'),v);$('note').setAttribute('ari
 $('note').onclick=()=>open(true); $('close').onclick=()=>open(false);
 $('panel').onkeydown=e=>{if(e.key==='Escape')open(false)};
 $('tsList').onclick=()=>runTest('list'); $('tsSong').onclick=()=>runTest('song');
-const toggle=()=>{if(test)test=null;if(want)return silence();if(!link.list())return msg('list','Cole o link ou escolha arquivos primeiro.');if(!play('list'))msg('list',link.list().sp?'O Spotify ainda está abrindo. Tente de novo.':noApi());else msg('list','')};
+const toggle=()=>{if(test)test=null;if(want)return silence();if(!link.list())return msg('list','Cole o link ou escolha arquivos primeiro.');if(!play('list'))msg('list',noApi());else msg('list','')};
 $('play').onclick=toggle; $('stop').onclick=toggle;
-$('lkList').oninput=()=>{save();msg('list','');spotify()};
-$('lkSong').oninput=$('from').onchange=()=>{save();msg('song','');if(test==='song')endTest();cueSong();if(SP.song.ready)SP.song.key='';spotify()};
+$('lkList').oninput=()=>{save();msg('list','')};
+$('lkSong').oninput=$('from').onchange=()=>{save();msg('song','');if(test==='song')endTest();cueSong()};
 const db=(m,f)=>new Promise((ok,no)=>{const q=indexedDB.open('virada-arquivos',1);q.onupgradeneeded=()=>q.result.createObjectStore('m');q.onerror=()=>no(q.error);q.onsuccess=()=>{const t=q.result.transaction('m',m),x=f(t.objectStore('m'));t.oncomplete=()=>ok(x.result);t.onerror=t.onabort=()=>no(t.error)}});
 const bare=n=>n.replace(/\.[^.]+$/,'');
 function showFiles(){for(const [k,has] of[['List',files.list.length>0],['Song',!!files.song]]){hide($('rm'+k),!has);hide($('fb'+k),has);$('lk'+k).disabled=has}}
@@ -355,7 +332,6 @@ for(const [k,K] of[['list','List'],['song','Song']]){
   $('rm'+K).onclick=()=>{if(test===k)test=null;if(want===k)silence();if(k==='song')files.song=null;else{files.list=[];auI=-1;au.removeAttribute('src')}msg(k,'');showFiles();db('readwrite',o=>o.delete(k)).catch(()=>{})};
   db('readonly',o=>o.get(k)).then(v=>{if(v&&v.length&&!link[k]()?.file)useFiles(k,v.map(f=>new File([f.blob],f.name)))}).catch(()=>{});
 }
-spotify();
 $('vol').oninput=()=>{volume();save()}; $('vol2').oninput=()=>{$('vol').value=$('vol2').value;volume();save()};
 if(!document.documentElement.requestFullscreen)hide($('full'),true);
 $('full').onclick=()=>(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{});
@@ -422,7 +398,7 @@ function view(s){
   }
   const tv=(want==='list'||want==='song')&&prov[want]!=='file';
   $('tv').classList.toggle('on',tv);$('boxList').classList.toggle('on',want==='list');$('boxSong').classList.toggle('on',want==='song');
-  $('app').classList.toggle('tv',tv);$('tv').classList.toggle('sp',tv&&prov[want]==='sp');$('boxList').dataset.p=prov.list;$('boxSong').dataset.p=prov.song;
+  $('app').classList.toggle('tv',tv);
   hide($('exit'),!sim);
   $('note').classList.toggle('mute',!touched&&!!(link.list()||link.song()));
   put($('tsList'),test==='list'?'Parar teste':'Testar playlist');put($('tsSong'),test==='song'?'Parar teste':'Testar música');
